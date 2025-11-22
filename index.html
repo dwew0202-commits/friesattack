@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>超級薯條大接力</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            background: #87CEEB; /* 初始天空藍 */
+            transition: background 5s linear;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 600px; /* 手機/平板適配 */
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.2);
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        /* UI 顯示層 */
+        .ui-layer {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            color: #333;
+            text-shadow: 1px 1px 0px white;
+            z-index: 10;
+        }
+
+        .status-effect {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 18px;
+            color: #ff4500;
+            font-weight: bold;
+            display: none;
+        }
+
+        /* 玩家 (薯條袋) */
+        #player {
+            position: absolute;
+            bottom: 20px;
+            width: 80px;
+            height: 80px;
+            background-color: #DA291C; /* 經典紅 */
+            border-radius: 0 0 10px 10px; /* 底部圓角 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 40px;
+            z-index: 5;
+            box-shadow: 3px 3px 5px rgba(0,0,0,0.3);
+            /* 薯條袋形狀 CSS */
+            clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%); 
+            transition: filter 0.2s;
+        }
+
+        #player::after {
+            content: "🍟";
+            font-size: 40px;
+            position: relative;
+            top: -10px;
+        }
+
+        /* 掉落物通用樣式 */
+        .item {
+            position: absolute;
+            font-size: 30px;
+            text-align: center;
+            line-height: 1;
+            z-index: 1;
+        }
+
+        /* 遊戲選單與結算畫面 */
+        #menu-screen, #game-over-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 100;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 20px;
+            cursor: pointer;
+            background: #ffcc00;
+            border: none;
+            border-radius: 50px;
+            color: #d32f2f;
+            font-weight: bold;
+            margin-top: 20px;
+            box-shadow: 0 4px 0 #c6a300;
+            transition: transform 0.1s;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        /* 造型選擇區 */
+        .skin-selector {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .skin-option {
+            width: 40px;
+            height: 40px;
+            border: 2px solid white;
+            cursor: pointer;
+            opacity: 0.5;
+            position: relative;
+        }
+
+        .skin-option.unlocked {
+            opacity: 1;
+            border-color: #ffcc00;
+        }
+
+        .skin-option.selected {
+            box-shadow: 0 0 10px #fff, 0 0 20px #ffcc00;
+            border: 3px solid white;
+            transform: scale(1.1);
+        }
+
+        .lock-icon {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+        }
+
+        /* 特效 */
+        .golden-glow {
+            box-shadow: 0 0 20px 10px gold !important;
+            filter: brightness(1.2);
+        }
+        .frozen {
+            filter: grayscale(100%) brightness(0.5) blur(1px);
+        }
+        .score-popup {
+            position: absolute;
+            font-weight: bold;
+            color: #ffcc00;
+            text-shadow: 1px 1px 0 #000;
+            font-size: 24px;
+            animation: floatUp 1s forwards;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-50px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-layer">
+        <div>分數: <span id="score-display">0</span></div>
+        <div>時間: <span id="time-display">60</span></div>
+    </div>
+    <div id="status-msg" class="status-effect">分數加倍中!</div>
+
+    <div id="player"></div>
+
+    <div id="menu-screen">
+        <h1>🍟 超級薯條大接力 🍟</h1>
+        <p>避開芋頭，接住所有馬鈴薯！</p>
+        <div style="margin: 10px; font-size: 14px; color: #ccc;">
+            累積遊玩: <span id="total-plays">0</span> 次 | 最高分: <span id="high-score">0</span>
+        </div>
+        
+        <h3>選擇你的薯條袋</h3>
+        <div class="skin-selector" id="skin-container">
+            </div>
+        <p id="skin-desc" style="font-size: 12px; height: 20px; color: #ffcc00;"></p>
+
+        <button onclick="startGame()">開始接薯條！</button>
+    </div>
+
+    <div id="game-over-screen" style="display: none;">
+        <h1>時間到！</h1>
+        <h2>最終分數: <span id="final-score">0</span></h2>
+        <p id="new-record-msg" style="color: yellow; display: none;">✨ 新紀錄！ ✨</p>
+        <button onclick="resetGame()">再玩一次</button>
+    </div>
+</div>
+
+<script>
+    // --- 遊戲設定與參數 ---
+    const GAME_DURATION = 60;
+    let score = 0;
+    let timeLeft = GAME_DURATION;
+    let gameActive = false;
+    let isDoublePoints = false;
+    let isFrozen = false;
+    let spawnTimer;
+    let gameLoop;
+    let items = []; // 存放畫面上的物件
+    let playerX = window.innerWidth / 2; 
+    
+    // 存檔數據
+    let playerData = {
+        totalPlays: parseInt(localStorage.getItem('fry_totalPlays')) || 0,
+        highScore: parseInt(localStorage.getItem('fry_highScore')) || 0,
+        unlockedSkins: JSON.parse(localStorage.getItem('fry_skins')) || ['red']
+    };
+    
+    let currentSkin = 'red';
+
+    // 物品定義
+    const itemTypes = [
+        { id: 'tot', name: '薯球', score: 1, speed: 2.5, icon: '🥔', weight: 30 },
+        { id: 'curly', name: '薯圈圈', score: 2, speed: 3.5, icon: '🌀', weight: 25 },
+        { id: 'hash', name: '薯餅', score: 3, speed: 3.0, icon: '🍘', weight: 20 },
+        { id: 'tower', name: '薯塔', score: 4, speed: 4.5, icon: '🍢', weight: 15 },
+        { id: 'fry', name: '薯條', score: 5, speed: 5.0, icon: '🍟', weight: 10 },
+        { id: 'powder', name: '搖搖粉', type: 'buff', speed: 6, icon: '✨', weight: 3 }, // Buff
+        { id: 'taro', name: '芋頭', type: 'debuff', speed: 4, icon: '🍠', weight: 5 }   // Debuff
+    ];
+
+    // 造型定義
+    const skins = [
+        { id: 'red', color: '#DA291C', name: '經典紅', req: '免費' },
+        { id: 'blue', color: '#0047BB', name: '海鹽藍 (玩5次解鎖)', type: 'plays', target: 5 },
+        { id: 'gold', color: '#FFD700', name: '土豪金 (最高分>200解鎖)', type: 'score', target: 200 },
+        { id: 'black', color: '#333333', name: '極致黑 (最高分>500解鎖)', type: 'score', target: 500 }
+    ];
+
+    // --- 元素參考 ---
+    const container = document.getElementById('game-container');
+    const player = document.getElementById('player');
+    const scoreEl = document.getElementById('score-display');
+    const timeEl = document.getElementById('time-display');
+    const statusMsg = document.getElementById('status-msg');
+
+    // --- 初始化 ---
+    function init() {
+        updateMenuStats();
+        renderSkins();
+        
+        // 滑鼠/觸控 移動監聽
+        container.addEventListener('mousemove', movePlayer);
+        container.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            movePlayer(e.touches[0]);
+        }, {passive: false});
+    }
+
+    // 更新選單上的數據
+    function updateMenuStats() {
+        document.getElementById('total-plays').innerText = playerData.totalPlays;
+        document.getElementById('high-score').innerText = playerData.highScore;
+    }
+
+    // 渲染造型選擇器
+    function renderSkins() {
+        const skinContainer = document.getElementById('skin-container');
+        skinContainer.innerHTML = '';
+        
+        skins.forEach(skin => {
+            const div = document.createElement('div');
+            div.className = 'skin-option';
+            div.style.backgroundColor = skin.color;
+            
+            // 檢查解鎖狀態
+            let unlocked = playerData.unlockedSkins.includes(skin.id);
+            
+            // 如果還沒解鎖，檢查是否達成條件
+            if (!unlocked) {
+                if (skin.type === 'plays' && playerData.totalPlays >= skin.target) unlocked = true;
+                if (skin.type === 'score' && playerData.highScore >= skin.target) unlocked = true;
+                
+                if (unlocked) {
+                    playerData.unlockedSkins.push(skin.id);
+                    localStorage.setItem('fry_skins', JSON.stringify(playerData.unlockedSkins));
+                }
+            }
+
+            if (unlocked) {
+                div.classList.add('unlocked');
+                div.onclick = () => selectSkin(skin);
+                if (currentSkin === skin.id) div.classList.add('selected');
+            } else {
+                div.innerHTML = '<div class="lock-icon">🔒</div>';
+                div.onclick = () => document.getElementById('skin-desc').innerText = skin.name;
+            }
+            
+            skinContainer.appendChild(div);
+        });
+    }
+
+    function selectSkin(skin) {
+        currentSkin = skin.id;
+        player.style.backgroundColor = skin.color;
+        renderSkins(); // 刷新選取狀態
+        document.getElementById('skin-desc').innerText = `已選擇: ${skin.name.split(' ')[0]}`;
+    }
+
+    // --- 遊戲核心邏輯 ---
+
+    function startGame() {
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'none';
+        
+        score = 0;
+        timeLeft = GAME_DURATION;
+        items = [];
+        gameActive = true;
+        isDoublePoints = false;
+        isFrozen = false;
+        
+        // 重置UI
+        scoreEl.innerText = '0';
+        timeEl.innerText = timeLeft;
+        document.querySelectorAll('.item').forEach(e => e.remove());
+        player.classList.remove('golden-glow', 'frozen');
+        document.body.style.background = '#87CEEB'; // 重置天空顏色
+
+        // 啟動計時器
+        const timerInterval = setInterval(() => {
+            if (!gameActive) {
+                clearInterval(timerInterval);
+                return;
+            }
+            timeLeft--;
+            timeEl.innerText = timeLeft;
+            
+            // 背景變色邏輯 (60秒 -> 0秒)
+            if (timeLeft === 40) document.body.style.background = '#F0E68C'; // 下午
+            if (timeLeft === 20) document.body.style.background = '#FFA07A'; // 黃昏
+            
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }, 1000);
+
+        // 啟動掉落物生成
+        spawnLoop();
+        
+        // 啟動遊戲主迴圈 (動畫)
+        requestAnimationFrame(update);
+    }
+
+    function spawnLoop() {
+        if (!gameActive) return;
+        spawnItem();
+        // 隨著時間減少，生成速度稍微加快 (最快 400ms)
+        let nextSpawn = 800 - (GAME_DURATION - timeLeft) * 5; 
+        if (nextSpawn < 300) nextSpawn = 300;
+        setTimeout(spawnLoop, nextSpawn);
+    }
+
+    function spawnItem() {
+        // 根據權重隨機選擇物品
+        let totalWeight = itemTypes.reduce((sum, item) => sum + item.weight, 0);
+        let random = Math.random() * totalWeight;
+        let selectedItem = itemTypes[0];
+        
+        for (let item of itemTypes) {
+            if (random < item.weight) {
+                selectedItem = item;
+                break;
+            }
+            random -= item.weight;
+        }
+
+        const el = document.createElement('div');
+        el.className = 'item';
+        el.innerText = selectedItem.icon;
+        
+        // 隨機 X 位置 (保留邊距)
+        const maxX = container.offsetWidth - 40;
+        const startX = Math.random() * maxX;
+        
+        el.style.left = startX + 'px';
+        el.style.top = '-50px';
+        
+        container.appendChild(el);
+
+        items.push({
+            el: el,
+            x: startX,
+            y: -50,
+            data: selectedItem,
+            width: 30,
+            height: 30
+        });
+    }
+
+    function movePlayer(e) {
+        if (!gameActive || isFrozen) return;
+        
+        // 計算相對於 container 的位置
+        const rect = container.getBoundingClientRect();
+        let x = e.clientX - rect.left;
+        
+        // 限制在邊界內
+        if (x < 40) x = 40;
+        if (x > rect.width - 40) x = rect.width - 40;
+        
+        playerX = x;
+        player.style.left = (x - 40) + 'px'; // -40 因為寬度是80，中心點對齊
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        const playerRect = player.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+
+        // 更新所有掉落物位置
+        for (let i = items.length - 1; i >= 0; i--) {
+            let obj = items[i];
+            obj.y += obj.data.speed;
+            obj.el.style.top = obj.y + 'px';
+
+            // 碰撞檢測 (簡易版)
+            // 將 DOM 的座標轉換成相對 container 的碰撞
+            const itemRect = obj.el.getBoundingClientRect();
+            
+            // 碰撞邏輯
+            if (
+                itemRect.bottom >= playerRect.top + 20 && 
+                itemRect.top <= playerRect.bottom &&
+                itemRect.right >= playerRect.left + 10 &&
+                itemRect.left <= playerRect.right - 10
+            ) {
+                // 接到了!
+                handleCatch(obj, i, itemRect.left, itemRect.top);
+                continue;
+            }
+
+            // 超出畫面
+            if (obj.y > container.offsetHeight) {
+                obj.el.remove();
+                items.splice(i, 1);
+            }
+        }
+
+        requestAnimationFrame(update);
+    }
+
+    function handleCatch(obj, index, visualsX, visualsY) {
+        // 移除物品
+        obj.el.remove();
+        items.splice(index, 1);
+
+        const type = obj.data;
+
+        if (type.type === 'buff') { // 搖搖粉
+            activateDoublePoints();
+            showFloatText(visualsX, visualsY, "Double!", '#ffd700');
+        } else if (type.type === 'debuff') { // 芋頭
+            activateFrozen();
+            showFloatText(visualsX, visualsY, "暈眩!", '#8a2be2');
+        } else {
+            // 正常得分
+            let points = type.score;
+            if (isDoublePoints) points *= 2;
+            score += points;
+            scoreEl.innerText = score;
+            
+            // 顯示飄分特效
+            showFloatText(visualsX, visualsY, `+${points}`, isDoublePoints ? '#ffd700' : 'white');
+        }
+    }
+
+    function showFloatText(x, y, text, color) {
+        // 修正座標為相對 container
+        const containerRect = container.getBoundingClientRect();
+        const relX = x - containerRect.left;
+        const relY = y - containerRect.top;
+
+        const el = document.createElement('div');
+        el.className = 'score-popup';
+        el.innerText = text;
+        el.style.color = color;
+        el.style.left = relX + 'px';
+        el.style.top = relY + 'px';
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 1000);
+    }
+
+    function activateDoublePoints() {
+        if (isDoublePoints) return; // 已經加倍中就不重置
+        isDoublePoints = true;
+        player.classList.add('golden-glow');
+        statusMsg.style.display = 'block';
+        statusMsg.innerText = "✨ 分數加倍中! ✨";
+        
+        setTimeout(() => {
+            isDoublePoints = false;
+            player.classList.remove('golden-glow');
+            statusMsg.style.display = 'none';
+        }, 5000);
+    }
+
+    function activateFrozen() {
+        if (isFrozen) return;
+        isFrozen = true;
+        player.classList.add('frozen');
+        statusMsg.style.display = 'block';
+        statusMsg.innerText = "🤢 吃到芋頭...動不了!";
+        statusMsg.style.color = "#8a2be2";
+
+        setTimeout(() => {
+            isFrozen = false;
+            player.classList.remove('frozen');
+            statusMsg.style.display = 'none';
+            statusMsg.style.color = "#ff4500"; // 改回橘色供下個buff使用
+        }, 2000); // 暈眩2秒
+    }
+
+    function endGame() {
+        gameActive = false;
+        
+        // 更新數據
+        playerData.totalPlays++;
+        let isNewRecord = false;
+        if (score > playerData.highScore) {
+            playerData.highScore = score;
+            isNewRecord = true;
+        }
+        
+        // 存檔
+        localStorage.setItem('fry_totalPlays', playerData.totalPlays);
+        localStorage.setItem('fry_highScore', playerData.highScore);
+
+        // 顯示結算
+        document.getElementById('game-over-screen').style.display = 'flex';
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('new-record-msg').style.display = isNewRecord ? 'block' : 'none';
+    }
+
+    function resetGame() {
+        updateMenuStats();
+        renderSkins(); // 重新檢查是否有解鎖新造型
+        document.getElementById('game-over-screen').style.display = 'none';
+        document.getElementById('menu-screen').style.display = 'flex';
+    }
+
+    // 啟動初始化
+    init();
+
+</script>
+</body>
+</html>
